@@ -10,7 +10,6 @@ inventory.real.json
 inventory.unusable.json
 records/
 runs/
-sounds/
 INSTRUCTIONS.md
 .DS_Store
 .claude/settings.local.json
