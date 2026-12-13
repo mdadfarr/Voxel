@@ -291,6 +291,17 @@ python -m voxel.rebrickable 10242 75869
 
 Typing the same set twice means you own two copies.
 
+## Instructions booklet
+
+Voxel turns a finished build into a LEGO style booklet. Code, not the AI, works
+out the order: it starts with the parts on the ground, then adds parts that
+clip to or rest on a part already placed, and cuts that order into small pages.
+Each page shows the new parts with their counts, and says when to turn the
+model. The last pages are a parts list by color, all from your own sets.
+
+A sample booklet for the guitar stand (152 pieces, 30 steps) is in
+[docs/guitar-stand-instructions-sample.pdf](docs/guitar-stand-instructions-sample.pdf).
+
 ## Setup (Windows PowerShell)
 
 ```powershell
