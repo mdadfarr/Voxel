@@ -41,6 +41,16 @@ Then:
 python -m voxel.design "a small red tower" --inventory inventory.json --max-cost 1.5
 ```
 
+Or use the website, which runs on your computer only:
+
+```
+python -m voxel.serve
+```
+
+Its pages: `/` (your request, sets and key), `/how`, `/models` (what Haiku, Sonnet
+and Opus each built, with cost and time), `/build` (watch a build), `/manual?id=<record_id>` (steps in 3D) and `/builds` (past builds).
+The 3D views read part shapes from the LDraw library.
+
 The run goes Expand -> Plan -> Build -> Review.
 
 First, Voxel asks you at most 3 questions about what the request leaves open

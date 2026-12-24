@@ -1,6 +1,8 @@
 """The website: key handling, search, gallery. No test here uses the network."""
 
 import http.client
+import io
+import urllib.error
 import json
 import threading
 import time
@@ -348,6 +350,42 @@ def test_set_pictures_come_only_from_the_picture_host(served):
     assert request(port, "GET", "/api/set-image/..%2F..%2Fx")[0] == 404
 
 
+def test_set_pictures_use_the_small_copy_and_fall_back_to_the_original(served, monkeypatch):
+    site, port, rb = served
+    rb.fetch_set = lambda set_num, key: {"image": f"https://cdn.rebrickable.com/media/sets/{set_num}.jpg"}
+    asked = []
+
+    def fake(req, timeout):
+        asked.append(req.full_url)
+        if "bricklink" in req.full_url and "3333-1" in req.full_url:
+            raise urllib.error.HTTPError(req.full_url, 404, "none", None, None)
+        if "thumbs" in req.full_url and "2222-1" in req.full_url:
+            raise OSError("no small copy")
+        return io.BytesIO(b"picture")
+
+    monkeypatch.setattr("voxel.site.urllib.request.urlopen", fake)
+    assert request(port, "GET", "/api/set-image/1111-1") == (200, b"picture")
+    assert request(port, "GET", "/api/set-image/1111-1") == (200, b"picture")  # kept on disk
+    assert asked == ["https://cdn.rebrickable.com/media/thumbs/sets/1111-1.jpg/1000x800p.jpg"]
+    assert request(port, "GET", "/api/set-image/2222-1") == (200, b"picture")
+    assert asked[-1] == "https://cdn.rebrickable.com/media/sets/2222-1.jpg"
+
+    assert request(port, "GET", "/api/set-box/1111-1") == (200, b"picture")
+    assert asked[-1] == "https://img.bricklink.com/ItemImage/ON/0/1111-1.png"
+    count = len(asked)
+    assert request(port, "GET", "/api/set-box/3333-1")[0] == 404
+    assert request(port, "GET", "/api/set-box/3333-1")[0] == 404  # asked only once
+    assert request(port, "GET", "/api/set-box/..%2F..%2Fx")[0] == 404
+    assert len(asked) == count + 1
+
+
+def test_search_puts_the_exact_number_first(served):
+    site, port, rb = served
+    row = {"year": 2020, "num_parts": 5, "image": ""}
+    rb.search_sets = lambda query, key: [{"set_num": "17965-1", "name": "Gate", **row}, {"set_num": "7965-1", "name": "Ship", **row}]
+    assert [r["set_num"] for r in json.loads(request(port, "GET", "/api/sets?q=7965")[1])["results"]] == ["7965-1", "17965-1"]
+
+
 # --- Gallery -------------------------------------------------------------------
 
 
@@ -415,13 +453,50 @@ def test_gallery_skips_records_without_a_picture_and_serves_pictures(served):
 
 def test_pages_and_static_files_load_and_never_mention_internals(served):
     site, port, _ = served
-    for path in ("/", "/guide", "/static/site.css", "/static/site.js", "/static/fonts/figtree-latin-400-normal.woff2"):
+    pages = ("/", "/how", "/models", "/build", "/manual", "/builds", "/guide")
+    scripts = tuple(f"/static/{name}.js" for name in ("common", "home", "models", "stage", "manual", "builds", "model"))
+    others = ("/static/site.css", "/static/img/logo.svg", "/static/compare/hero.webp", "/static/compare/compare.json",
+              "/static/vendor/three.js", "/static/fonts/figtree-latin-400-normal.woff2")
+    for path in pages + scripts + others:
         assert request(port, "GET", path)[0] == 200, path
-    pages = b"".join(request(port, "GET", p)[1] for p in ("/", "/guide", "/static/site.js")).lower()
+    pages = b"".join(request(port, "GET", p)[1] for p in pages + scripts).lower()
     for word in (b"no-plan", b"no plan", b"meta.json", b"localstorage.setitem(\"voxel.key", b"https://"):
         assert word not in pages, word
     index = request(port, "GET", "/")[1]
     assert b'type="password"' in index and b'autocomplete="off"' in index
+
+
+def test_every_comparison_run_has_its_picture_and_numbers(served):
+    _, port, _ = served
+    data = json.loads(request(port, "GET", "/static/compare/compare.json")[1])
+    assert [m["name"] for m in data["models"]] == ["Haiku", "Sonnet", "Opus"]
+    for model in data["models"]:
+        assert model["finished"] == len(model["runs"]) <= model["tries"]
+        for run in model["runs"]:
+            assert run["seconds"] > 0 and run["parts"] > 0
+            assert request(port, "GET", f"/static/compare/{run['id']}.webp")[0] == 200
+
+
+def test_the_manual_page_gets_steps_and_a_packed_model(served, tmp_path):
+    site, port, _ = served
+    ldraw = tmp_path / "ldraw"
+    (ldraw / "parts").mkdir(parents=True)
+    (ldraw / "p").mkdir()
+    (ldraw / "LDConfig.ldr").write_text("0 !COLOUR Bright_Red CODE 4 VALUE #C91A09 EDGE #333333\n")
+    (ldraw / "parts" / "3001.dat").write_text("0 Brick  2 x  4\n3 16 0 0 0 1 0 0 0 1 0\n")
+    site.environ = {**site.environ, "LDRAW_LIBRARY_PATH": str(ldraw)}
+    make_record(site.records_dir, "20260101-000000-a-tower-abcdef12", prompt="a tower")
+    line = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n"
+    out = site.records_dir / "20260101-000000-a-tower-abcdef12" / "out"
+    (out / "build.stepped.ldr").write_text(line + "0 STEP\n" + line + line)
+    base = "/records/20260101-000000-a-tower-abcdef12"
+    status, data = request(port, "GET", base + "/steps.json")
+    book = json.loads(data)
+    assert status == 200 and book["parts"] == 3 and book["request"] == "a tower"
+    assert [[(p["count"], p["color"], p["name"]) for p in step] for step in book["steps"]] == [
+        [(1, "Bright Red", "Brick 2 x 4")], [(2, "Bright Red", "Brick 2 x 4")]]
+    status, data = request(port, "GET", base + "/steps.ldr")
+    assert status == 200 and b"0 FILE 3001.dat" in data and b"HARD RULE" not in data
 
 
 # --- Build settings --------------------------------------------------------------
