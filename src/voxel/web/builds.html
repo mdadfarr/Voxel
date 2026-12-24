@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/site.css">
+<title>Past builds: Voxel</title>
+</head>
+<body>
+<div class="shelf wrap">
+  <header class="top"><a href="/"><img src="/static/img/logo.svg" alt="Voxel" width="193" height="44"></a><nav aria-label="Pages"><a href="/how">How it works</a><a href="/models">Models</a><a href="/builds" aria-current="page">Past builds</a></nav></header>
+  <main>
+    <h1>Past builds</h1>
+    <div class="filters" id="filters" role="group" aria-label="Show builds made by" hidden></div>
+    <p id="status" role="status">Loading your builds.</p>
+    <ul class="cards" id="cards"></ul>
+  </main>
+</div>
+<script type="module" src="/static/builds.js"></script>
+</body>
+</html>
