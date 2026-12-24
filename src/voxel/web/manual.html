@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/site.css">
+<title>Manual: Voxel</title>
+</head>
+<body>
+<div class="book wrap">
+  <header class="top"><a href="/"><img src="/static/img/logo.svg" alt="Voxel" width="193" height="44"></a><h1 id="title">Manual</h1>
+    <nav aria-label="Pages"><a id="download" hidden download>Download</a><a href="/builds">Past builds</a></nav></header>
+  <main>
+    <div class="side"><p class="no" id="no" aria-hidden="true"></p><h2 class="sr" id="step-name"></h2><ul class="need" id="need" aria-label="Pieces for this step"></ul></div>
+    <div class="look mat"><div id="look"></div><p id="message" role="status">Opening the manual.</p></div>
+  </main>
+  <nav class="pager" id="pager" aria-label="Steps" hidden>
+    <button class="btn" id="back" type="button">Back</button>
+    <label class="sr" for="slide">Step</label><input id="slide" type="range" min="1" value="1">
+    <output id="count" for="slide"></output>
+    <button class="btn main" id="next" type="button">Next step</button>
+  </nav>
+</div>
+<script type="module" src="/static/manual.js"></script>
+</body>
+</html>
