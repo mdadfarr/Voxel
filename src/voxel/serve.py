@@ -1,7 +1,7 @@
 """Local website and viewer.
 
 Run it:
-    python -m voxel.serve                         # the website: Build and Guide pages (voxel.site)
+    python -m voxel.serve                         # the website: build, manual and past builds pages (voxel.site)
 
 The viewer: watch a design get built in 3D with the real LDraw part shapes.
     python -m voxel.serve records/<id>            # a record: its snapshots, then the final build

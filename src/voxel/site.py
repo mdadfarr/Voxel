@@ -1,4 +1,7 @@
-"""The Voxel website, on localhost only: a Build page and a Guide page.
+"""The Voxel website, on localhost only.
+
+Pages: / (say what to build), /build (watch the running build), /manual (the steps
+of one build in 3D) and /builds (past builds).
 
 Run it:
     python -m voxel.serve                 # then open the address it prints
@@ -26,6 +29,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from dataclasses import dataclass, field
@@ -34,19 +38,40 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .design import REVIEW_FILE, USAGE_FILE, prompt_style
+from .display import DISPLAY_LDR
+from .pack import model_steps, pack_model
 from .relay import REDACTED, Relay, Secret
 from .sequence import STEPPED_FILE
 from .webjob import QUESTIONS_MARK, RESULT_MARK, SETTINGS_FILE
 
 WEB = Path(__file__).parent / "web"
-PAGES = {"/": "index.html", "/index.html": "index.html", "/guide": "guide.html", "/guide.html": "guide.html"}
+PAGES = {
+    "/": "index.html",
+    "/index.html": "index.html",
+    "/how": "how.html",
+    "/models": "models.html",
+    "/build": "build.html",
+    "/manual": "manual.html",
+    "/builds": "builds.html",
+    "/guide": "builds.html",  # the old address of the builds page
+}
 STATIC = {
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".woff2": "font/woff2",
     ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".json": "application/json",
 }
+# Pages and scripts come from this server only, and may talk to this server only:
+# nothing on a page where a key is typed can load from, or send to, another site.
+PAGE_POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    "font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+)
 KEY_NAME = "ANTHROPIC_API_KEY"
+BOX_HOST = "img.bricklink.com"  # pictures of set boxes
+IMAGE_MAX = 10 * 1024 * 1024
 IMAGE_HOST = "cdn.rebrickable.com"  # set pictures are only ever fetched from here
 SEARCH_GAP = 1.1  # seconds between Rebrickable calls (about one per second is allowed)
 SEARCH_TTL = 600.0  # seconds a search result is remembered
@@ -138,6 +163,18 @@ def anthropic_key_problem(root: Path, environ=None) -> str:
     return ""
 
 
+def fetch_picture(link: str) -> bytes | None:
+    """The picture at a public address (no key is sent). None: there is none; b"": try again later."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(link, headers={"User-Agent": "Voxel/0.1"}), timeout=20) as response:
+            data = response.read(IMAGE_MAX + 1)
+    except urllib.error.HTTPError as err:
+        return None if err.code in (404, 410) else b""
+    except OSError:
+        return b""
+    return data if len(data) <= IMAGE_MAX else b""
+
+
 def protect_memory() -> None:
     """Linux: stop other processes of the same user (the builder) reading this one."""
     if sys.platform.startswith("linux"):
@@ -207,6 +244,24 @@ def record_picture(record: Path) -> Path | None:
         path = record / "out" / name
         if path.is_file():
             return path
+    return None
+
+
+def record_model(record: Path) -> Path | None:
+    """The finished model as LDraw text: turned for display when there is one."""
+    for name in (DISPLAY_LDR, "build.ldr"):
+        path = record / "out" / name
+        if path.is_file():
+            return path
+    return None
+
+
+def record_seconds(meta: dict) -> float | None:
+    """How long the build took, from the record, or None."""
+    timing = meta.get("timing") if isinstance(meta.get("timing"), dict) else {}
+    total = timing.get("total")
+    if isinstance(total, (int, float)) and not isinstance(total, bool) and total > 0:
+        return round(float(total), 1)
     return None
 
 
@@ -311,6 +366,9 @@ def gallery_card(record: Path) -> dict | None:
         "max_cost_usd": settings.get("max_cost_usd"),
         "questions": settings.get("questions"),
         "created": str(meta.get("created") or ""),
+        "seconds": record_seconds(meta),
+        "manual": (record / "out" / STEPPED_FILE).is_file(),
+        "model3d": record_model(record) is not None,
     }
 
 
@@ -331,6 +389,7 @@ class Job:
     sets: list[str]
     settings: dict = field(default_factory=lambda: dict(DEFAULT_SETTINGS))
     started: float = field(default_factory=time.time)
+    finished: float | None = None
     state: str = "building"  # building | asking | done | failed
     questions: list[dict] | None = None  # shown on the page while state is "asking"
     answers: dict | None = None
@@ -345,7 +404,7 @@ class Job:
             "state": self.state,
             "request": self.request,
             "settings": self.settings,
-            "seconds": int(time.time() - self.started),
+            "seconds": int((self.finished or time.time()) - self.started),
         }
         if self.state == "asking" and self.questions:
             out["questions"] = self.questions
@@ -385,6 +444,7 @@ class Site:
         self._search_seq = 0
         self._last_call = 0.0
         self._images: dict[str, str] = {}  # set number -> picture address at Rebrickable
+        self._no_box: set[str] = set()  # sets known to have no box picture
 
     # --- Rebrickable (server side only) ---------------------------------------
 
@@ -431,6 +491,9 @@ class Site:
                 rows = self._throttled(lambda: rb.search_sets(query, key))
             except rb.RebrickableError as err:
                 raise SiteError(str(err), 502) from None
+        # The exact number first, then sets with that very name; the rest stay newest first.
+        typed = query.lower()
+        rows = sorted(rows, key=lambda r: (r["set_num"].lower() not in (typed, typed + "-1"), r["name"].lower() != typed))
         results = []
         for row in rows:
             if row["image"]:
@@ -457,11 +520,29 @@ class Site:
         parts = urlsplit(address or "")
         if parts.scheme != "https" or parts.hostname != IMAGE_HOST:
             raise SiteError("no picture for this set", 404)
-        try:  # no key is sent: the picture host is public
-            with urllib.request.urlopen(urllib.request.Request(address), timeout=20) as response:
-                data = response.read(5 * 1024 * 1024)
-        except OSError:
-            raise SiteError("could not load the picture", 502) from None
+        # The originals can be 2600 px wide, so ask for the smaller copy first.
+        name = parts.path.rsplit("/", 1)[-1]
+        data = fetch_picture(f"https://{IMAGE_HOST}/media/thumbs/sets/{name}/1000x800p.jpg") or fetch_picture(address)
+        if not data:
+            raise SiteError("could not load the picture", 502)
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_bytes(data)
+        return data
+
+    def set_box(self, set_num: str) -> bytes:
+        """The picture of a set's box. Rebrickable has only the built set, so this comes from BrickLink."""
+        if not SET_NUM.fullmatch(set_num):
+            raise SiteError("not a set number", 404)
+        cached = self.cache_dir / "img" / f"box-{set_num}.png"
+        if cached.is_file():
+            return cached.read_bytes()
+        if set_num in self._no_box:
+            raise SiteError("no box picture for this set", 404)
+        data = fetch_picture(f"https://{BOX_HOST}/ItemImage/ON/0/{set_num}.png")
+        if data is None:
+            self._no_box.add(set_num)
+        if not data:
+            raise SiteError("no box picture for this set", 404)
         cached.parent.mkdir(parents=True, exist_ok=True)
         cached.write_bytes(data)
         return data
@@ -589,6 +670,7 @@ class Site:
             leaked = self._remove_secrets(job, key, job_dir, outcome, output)
             key.clear()
             del token
+        job.finished = time.time()
         if leaked:
             job.result = None
             job.error = (
@@ -698,9 +780,12 @@ class Site:
             out["picture"] = f"/records/{record_id}/picture"
         if (record / "out" / STEPPED_FILE).is_file():
             out["manual"] = f"/records/{record_id}/manual.ldr"
+        out["model3d"] = record_model(record) is not None
         review = review_summary(record)
         # One plain line: the note's details (after its first sentence) stay on the server.
         note = str(outcome.get("review_note") or "").split("\n")[0].split(". ")[0].strip().rstrip(".")
+        if "Traceback" in note:
+            note = "The pictures for the review could not be drawn"
         out["review"] = review or {"skipped": (note or "The review did not run") + "."}
         return out
 
@@ -711,6 +796,37 @@ class Site:
         return job.public()
 
     # --- Files from records ---------------------------------------------------
+
+    def ldraw(self) -> Path:
+        """The LDraw library, for the 3D views."""
+        from .serve import find_ldraw
+
+        found = find_ldraw(self.environ.get("LDRAW_LIBRARY_PATH"))
+        if found is None:
+            raise SiteError("The 3D view needs the LDraw parts library. The README says how to add it.", 503)
+        return found
+
+    def packed_model(self, record: Path, stepped: bool) -> str:
+        """The model and every part shape it uses, in one LDraw file."""
+        path = record / "out" / STEPPED_FILE if stepped else record_model(record)
+        if path is None or not path.is_file():
+            raise SiteError("This build has no steps saved." if stepped else "This build has no 3D model saved.", 404)
+        return pack_model(path.read_text(encoding="utf-8", errors="replace"), self.ldraw())[0]
+
+    def manual(self, record: Path) -> dict:
+        """What the manual page shows next to the 3D view: the request and each step's parts."""
+        meta = _load(record / "meta.json")
+        path = record / "out" / STEPPED_FILE
+        steps = []
+        if path.is_file():
+            steps = model_steps(path.read_text(encoding="utf-8", errors="replace"), self.ldraw())
+        return {
+            "id": record.name,
+            "request": typed_request(record, meta if isinstance(meta, dict) else {}),
+            "steps": steps,
+            "parts": sum(row["count"] for step in steps for row in step),
+            "model3d": record_model(record) is not None,
+        }
 
     def record_dir(self, record_id: str) -> Path:
         if not RECORD_ID.fullmatch(record_id):
@@ -787,7 +903,8 @@ def make_handler(site: Site, port: int):
             route, _, query = self.path.partition("?")
             route = unquote(route)
             if route in PAGES:
-                return self._send(200, (WEB / PAGES[route]).read_bytes(), "text/html; charset=utf-8")
+                page = (WEB / PAGES[route]).read_bytes()
+                return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": PAGE_POLICY})
             if route.startswith("/static/"):
                 name = route[len("/static/"):]
                 target = (WEB / name).resolve()
@@ -798,6 +915,8 @@ def make_handler(site: Site, port: int):
             if route == "/api/sets":
                 q = (parse_qs(query).get("q") or [""])[0]
                 return self._json(200, site.search(q))
+            if route.startswith("/api/set-box/"):
+                return self._send(200, site.set_box(route[len("/api/set-box/"):]), "image/png")
             if route.startswith("/api/set-image/"):
                 return self._send(200, site.set_image(route[len("/api/set-image/"):]), "image/jpeg")
             if route == "/api/config":
@@ -813,6 +932,11 @@ def make_handler(site: Site, port: int):
                     picture = record_picture(record)
                     if picture is not None:
                         return self._send(200, picture.read_bytes(), "image/png")
+                if what in ("model.ldr", "steps.ldr"):
+                    text = site.packed_model(record, stepped=what == "steps.ldr")
+                    return self._send(200, text.encode(), "text/plain; charset=utf-8")
+                if what == "steps.json":
+                    return self._json(200, site.manual(record))
                 if what == "manual.ldr":
                     manual = record / "out" / STEPPED_FILE
                     if manual.is_file():

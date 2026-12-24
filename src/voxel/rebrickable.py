@@ -103,7 +103,7 @@ def fetch_set_rows(set_num, key, *, cache_dir=CACHE_DIR, refresh=False, get_json
     return rows, False
 
 
-def search_sets(query, key, *, limit=8, get_json=http_get_json) -> list[dict]:
+def search_sets(query, key, *, limit=48, get_json=http_get_json) -> list[dict]:
     """Sets whose name or number matches `query`, newest first."""
     from urllib.parse import urlencode
 
