@@ -1,0 +1,176 @@
+{
+ "models": [
+  {
+   "name": "Haiku",
+   "line": "Cheap, but it rarely looks like what you asked for.",
+   "tries": 11,
+   "finished": 7,
+   "good": 0,
+   "runs": [
+    {
+     "id": "c350da50",
+     "request": "an electric guitar standing upright, with a body, neck and headstock",
+     "effort": "high",
+     "cost_usd": 0.03,
+     "seconds": 154,
+     "parts": 25,
+     "line": "A red block with a black post on top."
+    },
+    {
+     "id": "28ed7055",
+     "request": "an electric guitar standing upright, with a body, neck and headstock",
+     "effort": "high",
+     "cost_usd": 0.03,
+     "seconds": 127,
+     "parts": 37,
+     "line": "A short stack of bricks. Too small to have a shape."
+    },
+    {
+     "id": "0e2db926",
+     "request": "an electric guitar standing upright, with a body, neck and headstock",
+     "effort": "high",
+     "cost_usd": 0.04,
+     "seconds": 259,
+     "parts": 43,
+     "line": "A block, a stick and a box."
+    },
+    {
+     "id": "4c4841e1",
+     "request": "an electric guitar standing upright, with a body, neck and headstock",
+     "effort": "high",
+     "cost_usd": 0.1,
+     "seconds": 342,
+     "parts": 62,
+     "line": "A red box with a thick neck. No body outline."
+    },
+    {
+     "id": "dd2e730d",
+     "request": "make me a guitar",
+     "effort": "high",
+     "cost_usd": 0.43,
+     "seconds": 661,
+     "parts": 136,
+     "line": "The best Haiku guitar: a clear outline, but the front ended up on the back."
+    },
+    {
+     "id": "4ea3102a",
+     "request": "a detailed electric guitar, about 40 studs tall",
+     "effort": "high",
+     "cost_usd": 0.54,
+     "seconds": 745,
+     "parts": 130,
+     "line": "Random gray, tan and red stripes."
+    },
+    {
+     "id": "8264f202",
+     "request": "make me a guitar",
+     "effort": "high",
+     "cost_usd": 0.65,
+     "seconds": 996,
+     "parts": 105,
+     "line": "A lumpy body, with frets that stick out sideways."
+    }
+   ]
+  },
+  {
+   "name": "Sonnet",
+   "line": "Tried once so far, so treat this as a hint, not a rule.",
+   "tries": 1,
+   "finished": 1,
+   "good": 0,
+   "runs": [
+    {
+     "id": "d1ffa44e",
+     "request": "make me a guitar",
+     "effort": "high",
+     "cost_usd": 2.13,
+     "seconds": 879,
+     "parts": 213,
+     "line": "A boxy body that reads as a guitar. It ran out of budget."
+    }
+   ]
+  },
+  {
+   "name": "Opus",
+   "line": "The one that builds something you would keep.",
+   "tries": 10,
+   "finished": 8,
+   "good": 3,
+   "unrated": 4,
+   "runs": [
+    {
+     "id": "670e75f0",
+     "request": "an electric guitar standing upright, with a body, neck and headstock",
+     "effort": "high",
+     "cost_usd": 1.77,
+     "seconds": 521,
+     "parts": 152,
+     "line": "Two horns, a pickguard, three pickups, frets and tuning pegs."
+    },
+    {
+     "id": "41560675",
+     "request": "an electric guitar standing upright",
+     "effort": "",
+     "cost_usd": null,
+     "seconds": 561,
+     "parts": 114,
+     "line": "A round lower body on its own stand."
+    },
+    {
+     "id": "1c64df97",
+     "request": "make me a guitar",
+     "effort": "",
+     "cost_usd": null,
+     "seconds": 714,
+     "parts": 153,
+     "line": "The most detail of any run. Built lying flat."
+    },
+    {
+     "id": "e1dd8e4a",
+     "request": "make me a guitar",
+     "effort": "medium",
+     "cost_usd": 0.64,
+     "seconds": 143,
+     "parts": 64,
+     "line": "A plain, clear guitar. The fastest Opus build."
+    },
+    {
+     "id": "d3c26741",
+     "request": "make me an electric guitar",
+     "effort": "medium",
+     "cost_usd": 0.63,
+     "seconds": 148,
+     "parts": 115,
+     "line": "A clear guitar with a white pickguard. Built lying flat."
+    },
+    {
+     "id": "e4a3ba9c",
+     "request": "make me an electric guitar",
+     "effort": "medium",
+     "cost_usd": 0.94,
+     "seconds": 234,
+     "parts": 140,
+     "line": "A slim guitar with a full pickguard."
+    },
+    {
+     "id": "061749fc",
+     "request": "make me a guitar",
+     "effort": "medium",
+     "cost_usd": 1.56,
+     "seconds": 456,
+     "parts": 145,
+     "line": "Reads as a guitar, with a blocky body."
+    },
+    {
+     "id": "67ef420c",
+     "request": "make me a guitar",
+     "effort": "medium",
+     "cost_usd": 2.24,
+     "seconds": 714,
+     "parts": 172,
+     "line": "A guitar with a boxy body. The most expensive run."
+    }
+   ]
+  }
+ ]
+}
